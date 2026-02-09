@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>GHT: Grand Heist Toot</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: sans-serif; }
+        #hud { position: absolute; top: 10px; right: 10px; color: #f1c40f; font-size: 24px; text-align: right; text-shadow: 2px 2px #000; pointer-events: none; }
+        #minimap { position: absolute; bottom: 20px; left: 20px; width: 160px; height: 160px; border: 3px solid #fff; background: #222; border-radius: 10px; overflow: hidden; }
+        #weapon-ui { position: absolute; top: 10px; left: 10px; display: flex; gap: 5px; }
+        .slot { width: 60px; height: 50px; background: rgba(0,0,0,0.7); color: white; border: 2px solid #555; font-size: 10px; display: flex; align-items: center; justify-content: center; border-radius: 5px; }
+        .active { border-color: #f1c40f; background: rgba(241, 196, 15, 0.3); }
+        #exit-btn { position: absolute; bottom: 30px; right: 30px; padding: 15px; background: #e74c3c; color: white; border: 2px solid white; border-radius: 50%; cursor: pointer; display: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="weapon-ui">
+        <div id="w1" class="slot active">1: FISTS</div>
+        <div id="w2" class="slot">2: PISTOL</div>
+        <div id="w3" class="slot">3: SMG</div>
+    </div>
+    <div id="hud">$0990000<br>★★★★★</div>
+    <div id="minimap"><canvas id="mmCanvas"></canvas></div>
+    <button id="exit-btn">EXIT CAR</button>
+
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev/three@0.136.0';
+        import { PointerLockControls } from 'https://cdn.skypack.dev/three@0.136.0/examples/jsm/controls/PointerLockControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.2));
+        
+        // --- WORLD ---
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshPhongMaterial({color: 0x333333}));
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Beach
+        const beach = new THREE.Mesh(new THREE.PlaneGeometry(200, 1000), new THREE.MeshPhongMaterial({color: 0xedc9af}));
+        beach.rotation.x = -Math.PI/2; beach.position.set(250, 0.05, 0);
+        scene.add(beach);
+
+        const buildings = [];
+        for(let i=0; i<60; i++) {
+            const h = 20 + Math.random()*40;
+            const b = new THREE.Mesh(new THREE.BoxGeometry(15, h, 15), new THREE.MeshPhongMaterial({color: 0x555555}));
+            b.position.set(Math.random()*400-250, h/2, Math.random()*400-200);
+            if(b.position.length() > 25) { scene.add(b); buildings.push(b); }
+        }
+
+        // --- PLAYER & CAR ---
+        const player = new THREE.Group();
+        const pBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 4, 8), new THREE.MeshPhongMaterial({color: 0x2980b9}));
+        pBody.position.y = 1;
+        player.add(pBody);
+        scene.add(player);
+
+        const car = new THREE.Mesh(new THREE.BoxGeometry(3, 1.5, 6), new THREE.MeshPhongMaterial({color: 0xc0392b}));
+        car.position.set(15, 0.75, 15);
+        scene.add(car);
+
+        // --- CONTROLS ---
+        const controls = new PointerLockControls(camera, document.body);
+        let inCar = false, keys = {};
+        const exitBtn = document.getElementById('exit-btn');
+
+        document.addEventListener('mousedown', () => controls.lock());
+        document.onkeydown = (e) => {
+            keys[e.code] = true;
+            if(e.code === 'KeyF' && player.position.distanceTo(car.position) < 8) toggleCar();
+            if(['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+                document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+                document.getElementById('w' + e.key).classList.add('active');
+            }
+        };
+        document.onkeyup = (e) => keys[e.code] = false;
+        exitBtn.onclick = toggleCar;
+
+        function toggleCar() {
+            inCar = !inCar;
+            exitBtn.style.display = inCar ? 'block' : 'none';
+        }
+
+        const mmC = document.getElementById('mmCanvas');
+        const ctx = mmC.getContext('2d');
+        mmC.width = 160; mmC.height = 160;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls.isLocked) {
+                if (!inCar) {
+                    const spd = keys['ShiftLeft'] ? 0.4 : 0.15;
+                    if(keys['KeyW']) controls.moveForward(spd);
+                    if(keys['KeyS']) controls.moveForward(-spd);
+                    if(keys['KeyA']) controls.moveRight(-spd);
+                    if(keys['KeyD']) controls.moveRight(spd);
+                    player.position.copy(camera.position);
+                    player.position.y = 0;
+                    player.rotation.y = camera.rotation.y;
+                    camera.position.y = 4;
+                } else {
+                    if(keys['KeyW']) car.translateZ(0.6);
+                    if(keys['KeyS']) car.translateZ(-0.2);
+                    if(keys['KeyA']) car.rotation.y += 0.04;
+                    if(keys['KeyD']) car.rotation.y -= 0.04;
+                    camera.position.set(car.position.x, 12, car.position.z - 18);
+                    camera.lookAt(car.position);
+                }
+            }
+            // Minimap
+            ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0,0,160,160);
+            const px = inCar ? car.position.x : player.position.x;
+            const pz = inCar ? car.position.z : player.position.z;
+            ctx.fillStyle = '#444';
+            buildings.forEach(b => ctx.fillRect((b.position.x-px)*0.4+80, (b.position.z-pz)*0.4+80, 6, 6));
+            ctx.fillStyle = '#3498db'; ctx.beginPath(); ctx.arc(80, 80, 4, 0, Math.PI*2); ctx.fill();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
